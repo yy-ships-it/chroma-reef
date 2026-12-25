@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Chroma Reef — Bring the Color Back</title>
+<meta name="description" content="Chroma Reef is a luminous web game about replanting color into a bleached coral reef before the pollution fog takes it back.">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; background:#04121f; font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif; color:#eaf6ff; }
+  #wrap { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; cursor:pointer; }
+
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+             text-align:center; padding:24px; background:radial-gradient(ellipse at 50% 35%, rgba(6,40,66,.55), rgba(2,12,24,.88) 75%);
+             transition:opacity .45s ease; z-index:10; }
+  .overlay.hidden { opacity:0; pointer-events:none; }
+  .kicker { letter-spacing:.42em; font-size:12px; text-transform:uppercase; color:#7fd8ff; margin-bottom:14px; }
+  h1.title { font-size:clamp(44px,9vw,92px); line-height:.98; font-weight:800; letter-spacing:.01em;
+             background:linear-gradient(92deg,#ff5d8f,#ffb84d 26%,#ffe95d 44%,#5dff9d 62%,#4dc9ff 82%,#b45dff);
+             -webkit-background-clip:text; background-clip:text; color:transparent;
+             filter:drop-shadow(0 6px 26px rgba(77,201,255,.35)); }
+  .subtitle { margin-top:16px; font-size:clamp(15px,2.6vw,20px); color:#cfeaff; max-width:560px; line-height:1.55; }
+  .how { margin-top:22px; display:flex; gap:12px; flex-wrap:wrap; justify-content:center; max-width:720px; }
+  .how .card { background:rgba(10,44,70,.55); border:1px solid rgba(127,216,255,.28); border-radius:16px;
+               padding:14px 16px; width:210px; font-size:14px; line-height:1.5; color:#dff2ff; backdrop-filter:blur(4px); }
+  .how .card b { display:block; font-size:15px; margin-bottom:4px; color:#fff; }
+  .dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .btn { margin-top:30px; border:none; cursor:pointer; font:inherit; font-weight:700; font-size:19px; letter-spacing:.04em;
+         color:#06263d; padding:16px 46px; border-radius:999px;
+         background:linear-gradient(92deg,#5dff9d,#4dc9ff 55%,#b45dff);
+         box-shadow:0 10px 34px rgba(77,201,255,.45), inset 0 1px 0 rgba(255,255,255,.6);
+         transition:transform .15s ease, box-shadow .15s ease; }
+  .btn:hover { transform:translateY(-2px) scale(1.02); box-shadow:0 16px 42px rgba(77,201,255,.6), inset 0 1px 0 rgba(255,255,255,.6); }
+  .btn:active { transform:scale(.98); }
+  .btn.ghost { background:transparent; color:#bfe6ff; border:1.5px solid rgba(127,216,255,.5); box-shadow:none; font-size:16px; padding:13px 34px; }
+  .btnrow { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  .small { margin-top:18px; font-size:13px; color:#8fc3e2; }
+  .bigscore { font-size:clamp(40px,8vw,72px); font-weight:800; color:#ffe95d; text-shadow:0 4px 30px rgba(255,184,77,.45); margin-top:8px; }
+  .stats { margin-top:14px; font-size:16px; color:#cfeaff; line-height:1.8; }
+  .stats b { color:#fff; }
+
+  #hud { position:absolute; top:0; left:0; right:0; z-index:5; padding:14px 18px; display:flex;
+         align-items:flex-start; justify-content:space-between; gap:12px; pointer-events:none;
+         opacity:0; transition:opacity .4s ease; }
+  #hud.on { opacity:1; }
+  .hudbox { background:rgba(4,26,44,.55); border:1px solid rgba(127,216,255,.25); border-radius:14px;
+            padding:9px 14px; backdrop-filter:blur(5px); min-width:104px; }
+  .hudbox .lab { font-size:10px; letter-spacing:.28em; text-transform:uppercase; color:#7fd8ff; }
+  .hudbox .val { font-size:24px; font-weight:800; line-height:1.15; }
+  #timerBox.danger .val { color:#ff5d6e; animation:pulse .6s infinite alternate; }
+  @keyframes pulse { from{transform:scale(1)} to{transform:scale(1.09)} }
+  #goalWrap { flex:1; max-width:460px; margin-top:4px; }
+  #goalLab { display:flex; justify-content:space-between; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:#a8dcff; margin-bottom:6px; }
+  #goalBar { height:14px; border-radius:999px; background:rgba(255,255,255,.13); overflow:hidden; border:1px solid rgba(127,216,255,.3); }
+  #goalFill { height:100%; width:0%; border-radius:999px;
+              background:linear-gradient(90deg,#ff5d8f,#ffb84d,#ffe95d,#5dff9d,#4dc9ff);
+              transition:width .35s ease; box-shadow:0 0 16px rgba(93,255,157,.7); }
+  .iconbtn { pointer-events:auto; cursor:pointer; border:1px solid rgba(127,216,255,.35); color:#dff2ff;
+             background:rgba(4,26,44,.55); border-radius:12px; width:44px; height:44px; font-size:19px; backdrop-filter:blur(5px); }
+  .iconbtn:hover { background:rgba(16,60,94,.7); }
+
+  #palette { position:absolute; left:50%; transform:translateX(-50%); bottom:16px; z-index:5;
+             display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:999px;
+             background:rgba(4,26,44,.6); border:1px solid rgba(127,216,255,.28); backdrop-filter:blur(6px);
+             opacity:0; pointer-events:none; transition:opacity .4s ease; }
+  #palette.on { opacity:1; pointer-events:auto; }
+  .swatch { width:46px; height:46px; border-radius:50%; border:3px solid rgba(255,255,255,.25); cursor:pointer;
+            transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease; position:relative; }
+  .swatch:hover { transform:scale(1.1); }
+  .swatch.sel { border-color:#fff; transform:scale(1.18); box-shadow:0 0 22px currentColor; }
+  #seeds { display:flex; align-items:center; gap:7px; font-weight:800; font-size:19px; padding:0 4px 0 8px; }
+  #seeds .seedIcon { width:17px; height:17px; border-radius:50% 50% 50% 4px; transform:rotate(45deg);
+                     background:radial-gradient(circle at 35% 35%,#fff7c4,#ffd84d 60%,#e09a1f); box-shadow:0 0 12px rgba(255,216,77,.8); }
+  #seeds.low { color:#ff8b96; }
+  #toast { position:absolute; left:50%; top:21%; transform:translate(-50%,-50%); z-index:6; pointer-events:none;
+           font-size:clamp(24px,5vw,42px); font-weight:800; letter-spacing:.03em; color:#fff;
+           text-shadow:0 4px 26px rgba(0,0,0,.55); opacity:0; text-align:center; width:92%; }
+  #toast.show { animation:toast 1.9s ease forwards; }
+  @keyframes toast { 0%{opacity:0; transform:translate(-50%,-38%) scale(.9)} 14%{opacity:1; transform:translate(-50%,-50%) scale(1)}
+                     78%{opacity:1} 100%{opacity:0; transform:translate(-50%,-62%) scale(1.02)} }
+  @media (max-width:640px){
+    .hudbox{ min-width:78px; padding:7px 10px; } .hudbox .val{ font-size:19px; }
+    #goalWrap{ display:none; } .swatch{ width:40px; height:40px; } .how .card{ width:100%; max-width:340px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hudbox"><div class="lab">Level</div><div class="val" id="hudLevel">1</div></div>
+    <div id="goalWrap">
+      <div id="goalLab"><span>Reef restored</span><span id="goalPct">0% / 55%</span></div>
+      <div id="goalBar"><div id="goalFill"></div></div>
+    </div>
+    <div class="hudbox"><div class="lab">Score</div><div class="val" id="hudScore">0</div></div>
+    <div class="hudbox" id="timerBox"><div class="lab">Time</div><div class="val" id="hudTime">90</div></div>
+    <button class="iconbtn" id="soundBtn" title="Sound on/off">♪</button>
+    <button class="iconbtn" id="pauseBtn" title="Pause">❚❚</button>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="palette">
+    <div id="swatches" style="display:flex;gap:12px"></div>
+    <div id="seeds"><span class="seedIcon"></span><span id="seedNum">6</span></div>
+  </div>
+
+  <div class="overlay" id="menu">
+    <div class="kicker">A tiny game about color</div>
+    <h1 class="title">CHROMA<br>REEF</h1>
+    <p class="subtitle">The reef has lost its colors, and a grey pollution fog is creeping in.
+       Plant seeds of color, chain them together, and bring the whole reef back to life.</p>
+    <div class="how">
+      <div class="card"><b><span class="dot" style="background:#ff5d8f"></span>Plant color</b>
+        Pick a color below, then tap the pale coral. Color blooms outward — plant next to the same color for chain bonuses.</div>
+      <div class="card"><b><span class="dot" style="background:#3a3f4a"></span>Stop the fog</b>
+        Dark pollution spreads on its own and eats your color. Plant beside it to cleanse it before it takes over.</div>
+      <div class="card"><b><span class="dot" style="background:#ffd84d"></span>Reach the goal</b>
+        Restore the target share of the reef before time runs out. Sunlight orbs refill your seeds.</div>
+    </div>
+    <button class="btn" id="startBtn">▶&nbsp; Start restoring</button>
+    <div class="small">Mouse or touch · 5 levels · Sound on for the full bloom ♪</div>
+  </div>
+
+  <div class="overlay hidden" id="levelEnd">
+    <div class="kicker" id="endKicker">Level complete</div>
+    <h1 class="title" id="endTitle" style="font-size:clamp(36px,7vw,64px)">The reef glows!</h1>
+    <div class="bigscore" id="endScore">0</div>
+    <div class="stats" id="endStats"></div>
+    <div class="btnrow">
+      <button class="btn" id="nextBtn">Next level →</button>
+      <button class="btn ghost" id="retryBtn">Replay</button>
+      <button class="btn ghost" id="menuBtn">Menu</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="pauseMenu">
+    <div class="kicker">Paused</div>
+    <h1 class="title" style="font-size:clamp(34px,6vw,56px)">Holding breath…</h1>
+    <div class="btnrow">
+      <button class="btn" id="resumeBtn">▶&nbsp; Resume</button>
+      <button class="btn ghost" id="restartBtn">Restart level</button>
+      <button class="btn ghost" id="quitBtn">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= Chroma Reef =================
+   A single-file web game. No external assets:
+   all art is drawn on canvas, all sound is
+   synthesized with WebAudio. Works offline.   */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+const COLORS = [
+  { name:'Coral Pink', hue:338, main:'#ff5d8f', light:'#ffb3c9', dark:'#c92a5b' },
+  { name:'Sun Amber',  hue:38,  main:'#ffb84d', light:'#ffe0ae', dark:'#d67f14' },
+  { name:'Kelp Green', hue:140, main:'#3fe07f', light:'#a9f5c6', dark:'#149a4e' },
+  { name:'Lagoon Blue',hue:199, main:'#4dc9ff', light:'#b3e6ff', dark:'#1478c9' },
+  { name:'Violet',     hue:272, main:'#b45dff', light:'#ddb3ff', dark:'#7a1fd6' },
+];
+
+const LEVELS = [
+  { name:'Shallows',      cols:11, rows:7,  time:70, goal:0.55, fogStart:2, fogEvery:4.0, seeds:6, seedMax:8,  seedRegen:3.0 },
+  { name:'Kelp Garden',   cols:12, rows:8,  time:75, goal:0.60, fogStart:3, fogEvery:3.4, seeds:6, seedMax:8,  seedRegen:2.9 },
+  { name:'The Drop-off',  cols:13, rows:8,  time:80, goal:0.64, fogStart:4, fogEvery:2.9, seeds:7, seedMax:9,  seedRegen:2.8 },
+  { name:'Fog Channel',   cols:14, rows:9,  time:85, goal:0.68, fogStart:6, fogEvery:2.5, seeds:7, seedMax:9,  seedRegen:2.7 },
+  { name:'Heart of the Reef', cols:15, rows:9, time:90, goal:0.72, fogStart:8, fogEvery:2.1, seeds:8, seedMax:10, seedRegen:2.6 },
+];
+
+/* state: 0 = bleached, 1..5 = color index+1, 9 = pollution */
+let mode = 'menu';           // menu | playing | paused | ended
+let levelIdx = 0, cells = [], cols = 0, rows = 0;
+let cellR = 30, originX = 0, originY = 0;
+let score = 0, totalScore = 0, seeds = 0, timeLeft = 0, elapsed = 0;
+let fogTimer = 0, seedTimer = 0, orbTimer = 0, selected = 0;
+let particles = [], floaters = [], orbs = [], bubbles = [], fish = [], plankton = [];
+let hoverCell = null, shake = 0, flash = 0, comboBest = 0, planted = 0, cleansed = 0;
+let lastTs = 0, menuT = 0;
+
+/* ---------- audio (all synthesized) ---------- */
+let AC = null, soundOn = true, musicTimer = null, chordStep = 0;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(freq, dur, type, vol, delay, slideTo) {
+  if (!soundOn || !audio()) return;
+  const t0 = AC.currentTime + (delay || 0);
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol || 0.12, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.7, 1318.5];
+function sfxPlant(chain) {
+  const base = PENTA[Math.min(chain, PENTA.length - 1)];
+  tone(base, 0.5, 'sine', 0.16); tone(base * 2, 0.35, 'triangle', 0.06, 0.03);
+  if (chain >= 6) tone(base * 1.5, 0.6, 'sine', 0.1, 0.08);
+}
+function sfxCleanse() { tone(392, 0.4, 'triangle', 0.12, 0, 784); tone(784, 0.5, 'sine', 0.1, 0.1); }
+function sfxFog()     { tone(110, 0.7, 'sawtooth', 0.035, 0, 82); }
+function sfxOrb()     { tone(1318.5, 0.35, 'sine', 0.12); tone(1760, 0.45, 'sine', 0.09, 0.07); }
+function sfxDeny()    { tone(196, 0.18, 'square', 0.05); }
+function sfxWin()     { [523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>tone(f,0.9,'triangle',0.14,i*0.13)); }
+function sfxLose()    { [392,329.63,261.63].forEach((f,i)=>tone(f,0.9,'sine',0.13,i*0.22)); }
+const CHORDS = [[261.63,329.63,392],[220,261.63,329.63],[174.61,220,261.63],[196,246.94,293.66]];
+function startMusic() {
+  stopMusic();
+  const play = () => {
+    if (!soundOn || mode !== 'playing') return;
+    CHORDS[chordStep % CHORDS.length].forEach(f => tone(f, 3.6, 'sine', 0.028));
+    tone(CHORDS[chordStep % CHORDS.length][0] * 2, 2.4, 'triangle', 0.016, 0.4);
+    chordStep++;
+  };
+  play(); musicTimer = setInterval(play, 3400);
+}
+function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
+
+/* ---------- layout ---------- */
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  layoutGrid();
+}
+window.addEventListener('resize', resize);
+
+function layoutGrid() {
+  if (!cols) return;
+  const topPad = 108, botPad = 118;
+  const availW = Math.min(W - 36, 980), availH = H - topPad - botPad;
+  const dx = availW / cols, dy = availH / rows;
+  cellR = Math.max(13, Math.min(dx, dy * 1.12) / 2);
+  const gw = cellR * 2 * cols, gh = cellR * 1.78 * rows;
+  originX = (W - gw) / 2 + cellR;
+  originY = topPad + (availH - gh) / 2 + cellR;
+}
+function cellPos(c) {
+  return { x: originX + c.col * cellR * 2 + (c.row % 2 ? cellR : 0),
+           y: originY + c.row * cellR * 1.78 };
+}
+function neighbors(c) {
+  const out = [];
+  for (const o of cells) {
+    if (o === c) continue;
+    const dc = Math.abs(o.col - c.col), dr = Math.abs(o.row - c.row);
+    if (dr === 0 && dc === 1) out.push(o);
+    else if (dr === 1 && dc <= 1) {
+      const a = cellPos(c), b = cellPos(o);
+      if (Math.hypot(a.x - b.x, a.y - b.y) < cellR * 2.35) out.push(o);
+    }
+  }
+  return out;
+}
+
+/* ---------- level setup ---------- */
+function startLevel(idx, keepTotal) {
+  levelIdx = idx;
+  const L = LEVELS[idx];
+  cols = L.cols; rows = L.rows;
+  cells = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    cells.push({ col:c, row:r, state:0, grow:0, wob:Math.random()*Math.PI*2,
+                 kind:Math.floor(Math.random()*3), seed:Math.random() });
+  }
+  /* a few pre-colored corals to build chains from */
+  let placed = 0;
+  while (placed < 5) {
+    const c = cells[Math.floor(Math.random()*cells.length)];
+    if (c.state === 0) { c.state = 1 + Math.floor(Math.random()*COLORS.length); c.grow = 1; placed++; }
+  }
+  /* pollution seeds at the edges */
+  let fog = 0, guard = 0;
+  while (fog < L.fogStart && guard++ < 500) {
+    const c = cells[Math.floor(Math.random()*cells.length)];
+    const edge = c.col === 0 || c.row === 0 || c.col === cols-1 || c.row === rows-1;
+    if (edge && c.state === 0) { c.state = 9; c.grow = 1; fog++; }
+  }
+  score = 0; if (!keepTotal) totalScore = 0;
+  seeds = L.seeds; timeLeft = L.time; elapsed = 0;
+  fogTimer = L.fogEvery; seedTimer = 0; orbTimer = 5;
+  particles = []; floaters = []; orbs = [];
+  comboBest = 0; planted = 0; cleansed = 0; shake = 0;
+  layoutGrid();
+  mode = 'playing';
+  show('menu', false); show('levelEnd', false); show('pauseMenu', false);
+  document.getElementById('hud').classList.add('on');
+  document.getElementById('palette').classList.add('on');
+  document.getElementById('hudLevel').textContent = (idx + 1) + ' · ' + L.name.split(' ')[0];
+  toast('Level ' + (idx+1) + ' — ' + L.name + '<br><span style="font-size:.55em;font-weight:600;color:#bfe6ff">Restore ' + Math.round(L.goal*100) + '% of the reef</span>');
+  updateHud(); audio(); startMusic();
+}
+
+function coverage() {
+  if (!cells.length) return 0;
+  return cells.filter(c => c.state >= 1 && c.state <= 5).length / cells.length;
+}
+
+/* ---------- gameplay ---------- */
+function plant(cell) {
+  if (mode !== 'playing' || !cell) return;
+  const L = LEVELS[levelIdx];
+  if (seeds <= 0) { sfxDeny(); toast('<span style="font-size:.7em">Out of seeds — catch a sunlight orb!</span>'); return; }
+  if (cell.state === selected + 1) { sfxDeny(); return; }
+  seeds--; planted++;
+  const want = selected + 1;
+  /* BFS bloom: strong near the tap, fading with distance;
+     same-color neighbors extend the chain further. */
+  const queue = [{ c: cell, d: 0 }];
+  const seen = new Set([cell]);
+  let bloomed = 0, cleaned = 0, delay = 0;
+  const order = [];
+  while (queue.length) {
+    const { c, d } = queue.shift();
+    order.push({ c, d });
+    for (const n of neighbors(c)) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      const same = n.state === want;
+      const reach = same ? 2.4 : 1.15;
+      if (d + 1 <= reach && Math.random() < (same ? 0.9 : 0.82 - d * 0.3)) {
+        queue.push({ c: n, d: d + 1 });
+      }
+    }
+  }
+  order.sort((a,b) => a.d - b.d);
+  for (const { c, d } of order) {
+    const was = c.state;
+    if (was === want && d > 0) continue;
+    setTimeout(() => {
+      if (mode !== 'playing' && mode !== 'ended') return;
+      if (c.state === 9) { cleaned++; cleansed++; }
+      c.state = want; c.grow = 0.01;
+      burst(cellPos(c), COLORS[selected], was === 9 ? 16 : 9);
+    }, d * 95);
+    bloomed++; delay = Math.max(delay, d);
+  }
+  const chainBonus = Math.max(0, bloomed - 4);
+  const gained = bloomed * 10 + chainBonus * chainBonus * 2 + cleaned * 15;
+  score += gained; totalScore += gained;
+  comboBest = Math.max(comboBest, bloomed);
+  const p = cellPos(cell);
+  floaters.push({ x:p.x, y:p.y - cellR, text:'+' + gained, t:0,
+                  color: COLORS[selected].light, big: bloomed >= 9 });
+  if (bloomed >= 12) { toast('<span style="color:#ffe95d">Rainbow chain ×' + bloomed + '!</span>'); flash = 0.35; }
+  else if (bloomed >= 8) toast('Chain ×' + bloomed + '!');
+  if (cleaned > 0) sfxCleanse(); else sfxPlant(Math.min(bloomed, 8));
+  updateHud();
+}
+
+function spreadFog() {
+  const fogCells = cells.filter(c => c.state === 9);
+  if (!fogCells.length) return;
+  /* fog prefers eating color, then bleached coral */
+  const targets = [];
+  for (const f of fogCells) for (const n of neighbors(f))
+    if (n.state !== 9) targets.push(n);
+  if (!targets.length) return;
+  const colored = targets.filter(c => c.state >= 1 && c.state <= 5);
+  const pool = colored.length && Math.random() < 0.75 ? colored : targets;
+  const victim = pool[Math.floor(Math.random() * pool.length)];
+  victim.state = 9; victim.grow = 0.01;
+  burst(cellPos(victim), { main:'#565d6e', light:'#8a93a6' }, 10);
+  sfxFog();
+  if (coverage() < 0.12 && elapsed > 20) shake = Math.max(shake, 3);
+}
+
+function spawnOrb() {
+  orbs.push({ x: 60 + Math.random() * (W - 120), y: H + 30,
+              vy: -(26 + Math.random() * 22), vx: (Math.random() - .5) * 14,
+              r: 15 + Math.random() * 6, t: 0 });
+}
+
+function burst(p, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 22 + Math.random() * 85;
+    particles.push({ x:p.x, y:p.y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 26,
+                     r:1.6 + Math.random()*3.4, t:0, life:0.65 + Math.random()*0.7,
+                     color: Math.random() < .4 ? color.light : color.main });
+  }
+}
+function confetti() {
+  for (let i = 0; i < 160; i++) {
+    const col = COLORS[Math.floor(Math.random()*COLORS.length)];
+    particles.push({ x:Math.random()*W, y:-20 - Math.random()*H*0.4,
+                     vx:(Math.random()-.5)*40, vy:60 + Math.random()*110,
+                     r:2 + Math.random()*4, t:0, life:2.6 + Math.random()*1.6, color:col.main });
+  }
+}
+
+/* ---------- update ---------- */
+function update(dt) {
+  menuT += dt;
+  for (const b of bubbles) { b.y -= b.v * dt; b.x += Math.sin(menuT * 1.4 + b.ph) * 9 * dt;
+    if (b.y < -14) { b.y = H + 14; b.x = Math.random() * W; } }
+  for (const f of fish) { f.x += f.v * dt; f.y += Math.sin(menuT * 2 + f.ph) * 12 * dt;
+    if (f.v > 0 && f.x > W + 90) { f.x = -90; f.y = 90 + Math.random() * (H - 260); }
+    if (f.v < 0 && f.x < -90) { f.x = W + 90; f.y = 90 + Math.random() * (H - 260); } }
+  particles = particles.filter(p => (p.t += dt) < p.life);
+  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 34 * dt; p.vx *= (1 - dt * 1.4); }
+  floaters = floaters.filter(f => (f.t += dt) < 1.25);
+  for (const f of floaters) f.y -= 44 * dt;
+  shake = Math.max(0, shake - dt * 14);
+  flash = Math.max(0, flash - dt * 1.6);
+
+  if (mode !== 'playing') return;
+  elapsed += dt; timeLeft -= dt;
+  const L = LEVELS[levelIdx];
+
+  seedTimer += dt;
+  if (seedTimer >= L.seedRegen) { seedTimer = 0; if (seeds < L.seedMax) { seeds++; updateHud(); } }
+  fogTimer -= dt;
+  if (fogTimer <= 0) { fogTimer = L.fogEvery * (0.85 + Math.random() * 0.3); spreadFog(); }
+  orbTimer -= dt;
+  if (orbTimer <= 0) { orbTimer = 7 + Math.random() * 6; spawnOrb(); }
+  orbs = orbs.filter(o => o.y > -50);
+  for (const o of orbs) { o.t += dt; o.y += o.vy * dt; o.x += o.vx * dt + Math.sin(o.t * 2.2) * 16 * dt; }
+  for (const c of cells) if (c.grow < 1) c.grow = Math.min(1, c.grow + dt * 2.6);
+
+  if (coverage() >= L.goal) return endLevel(true);
+  if (timeLeft <= 0) { timeLeft = 0; return endLevel(false); }
+  updateHud();
+}
+
+function endLevel(won) {
+  mode = 'ended'; stopMusic();
+  const L = LEVELS[levelIdx];
+  let bonus = 0;
+  if (won) {
+    bonus = Math.round(timeLeft) * 5 + seeds * 20;
+    score += bonus; totalScore += bonus;
+    sfxWin(); confetti();
+  } else sfxLose();
+  const last = levelIdx === LEVELS.length - 1;
+  document.getElementById('endKicker').textContent =
+    won ? (last ? 'The whole reef restored' : 'Level ' + (levelIdx+1) + ' complete') : 'The fog wins… this time';
+  document.getElementById('endTitle').textContent =
+    won ? (last ? 'CHROMA REEF REBORN!' : 'The reef glows!') : 'So close!';
+  document.getElementById('endScore').textContent = totalScore.toLocaleString();
+  document.getElementById('endStats').innerHTML =
+    'Restored <b>' + Math.round(coverage()*100) + '%</b> of the reef (goal ' + Math.round(L.goal*100) + '%)<br>' +
+    'Best chain <b>×' + comboBest + '</b> · Seeds planted <b>' + planted + '</b> · Fog cleansed <b>' + cleansed + '</b>' +
+    (won ? '<br>Time &amp; seed bonus <b>+' + bonus + '</b>' : '<br>Tip: plant beside matching colors to chain further.');
+  document.getElementById('nextBtn').textContent =
+    won ? (last ? 'Play again ↺' : 'Next level →') : 'Try again ↺';
+  show('levelEnd', true);
+  updateHud();
+}
+
+/* ---------- drawing ---------- */
+function drawBackground(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0a3a5c'); g.addColorStop(0.45, '#062741'); g.addColorStop(1, '#03101f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  /* god rays */
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 5; i++) {
+    const x = (i / 4) * W + Math.sin(t * 0.22 + i * 1.7) * 60;
+    const rg = ctx.createLinearGradient(x, 0, x + 130, H);
+    rg.addColorStop(0, 'rgba(140,220,255,0.13)'); rg.addColorStop(1, 'rgba(140,220,255,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.moveTo(x - 34, 0); ctx.lineTo(x + 34, 0);
+    ctx.lineTo(x + 190, H); ctx.lineTo(x + 40, H); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  /* plankton sparkle */
+  for (const p of plankton) {
+    const a = 0.16 + 0.14 * Math.sin(t * p.sp + p.ph);
+    ctx.fillStyle = 'rgba(190,235,255,' + a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(p.x, (p.y + t * p.drift) % H, p.r, 0, 7); ctx.fill();
+  }
+  /* sandy floor */
+  const fg = ctx.createLinearGradient(0, H - 92, 0, H);
+  fg.addColorStop(0, 'rgba(214,178,116,0)'); fg.addColorStop(1, 'rgba(146,110,64,0.5)');
+  ctx.fillStyle = fg;
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 40) ctx.lineTo(x, H - 34 - Math.sin(x * 0.012 + 2) * 13);
+  ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  /* seaweed silhouettes */
+  ctx.strokeStyle = 'rgba(18,110,84,0.55)'; ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    const x = (i + 0.5) * W / 9 + Math.sin(i * 7.3) * 26, hgt = 56 + (i % 3) * 26;
+    ctx.lineWidth = 6 - (i % 3);
+    ctx.beginPath(); ctx.moveTo(x, H);
+    ctx.quadraticCurveTo(x + Math.sin(t * 1.1 + i) * 15, H - hgt * 0.6,
+                         x + Math.sin(t * 1.1 + i + 0.7) * 24, H - hgt);
+    ctx.stroke();
+  }
+  for (const f of fish) drawFish(f, t);
+  for (const b of bubbles) {
+    ctx.strokeStyle = 'rgba(200,240,255,0.4)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath(); ctx.arc(b.x - b.r * .35, b.y - b.r * .35, b.r * .22, 0, 7); ctx.fill();
+  }
+}
+function drawFish(f, t) {
+  const dir = f.v > 0 ? 1 : -1, wag = Math.sin(t * 7 + f.ph) * 0.35;
+  ctx.save(); ctx.translate(f.x, f.y); ctx.scale(dir * f.s, f.s);
+  ctx.fillStyle = f.color; ctx.globalAlpha = 0.75;
+  ctx.beginPath(); ctx.ellipse(0, 0, 17, 8, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-15, 0);
+  ctx.lineTo(-27, -8 + wag * 7); ctx.lineTo(-27, 8 + wag * 7); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = '#06263d';
+  ctx.beginPath(); ctx.arc(9, -2, 2.1, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+function drawCoral(c, t) {
+  const p = cellPos(c);
+  const sway = Math.sin(t * 1.6 + c.wob) * cellR * 0.045;
+  const grow = 0.55 + 0.45 * easeOut(c.grow);
+  const R = cellR * 0.92 * grow;
+  /* rock base */
+  ctx.fillStyle = 'rgba(10,34,54,0.65)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + R * 0.62, R * 0.95, R * 0.34, 0, 0, 7); ctx.fill();
+
+  if (c.state === 0) {                       /* bleached */
+    ctx.fillStyle = '#b9c4c9';
+    coralShape(p.x + sway * .4, p.y, R * .8, c, '#cfd9dd', '#93a3ab');
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.arc(p.x - R*.25, p.y - R*.4, R*.13, 0, 7); ctx.fill();
+    return;
+  }
+  if (c.state === 9) {                       /* pollution */
+    const pulse = 1 + Math.sin(t * 3 + c.wob) * 0.05;
+    const g = ctx.createRadialGradient(p.x, p.y - R*.2, R*.1, p.x, p.y, R * 1.15 * pulse);
+    g.addColorStop(0, 'rgba(74,80,96,0.95)'); g.addColorStop(0.7, 'rgba(38,42,54,0.9)');
+    g.addColorStop(1, 'rgba(20,22,30,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.15 * pulse, 0, 7); ctx.fill();
+    ctx.fillStyle = '#20242f';
+    coralShape(p.x, p.y + R*.08, R * .72, c, '#2c313f', '#14171f');
+    ctx.fillStyle = 'rgba(150,160,180,0.5)';
+    for (let i = 0; i < 3; i++) {
+      const a = t * .8 + c.seed * 9 + i * 2.1;
+      ctx.beginPath();
+      ctx.arc(p.x + Math.cos(a) * R * .55, p.y - R * .3 + Math.sin(a * 1.3) * R * .3, R * .09, 0, 7);
+      ctx.fill();
+    }
+    return;
+  }
+  const col = COLORS[c.state - 1];
+  /* glow */
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(p.x, p.y, R * .1, p.x, p.y, R * 1.7);
+  g.addColorStop(0, hexA(col.main, 0.34)); g.addColorStop(1, hexA(col.main, 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.7, 0, 7); ctx.fill();
+  ctx.restore();
+  coralShape(p.x + sway, p.y, R, c, col.main, col.dark);
+  /* glowing tips */
+  ctx.fillStyle = col.light;
+  const tips = tipPoints(p.x + sway, p.y, R, c);
+  for (const tp of tips) {
+    ctx.beginPath(); ctx.arc(tp.x, tp.y, R * .13 * (1 + Math.sin(t*3 + c.wob + tp.x) * .18), 0, 7); ctx.fill();
+  }
+}
+function coralShape(x, y, R, c, main, dark) {
+  ctx.lineCap = 'round';
+  if (c.kind === 0) {            /* branching staghorn */
+    ctx.strokeStyle = main; ctx.lineWidth = R * .3;
+    branch(x, y + R*.55, -Math.PI/2, R * .95, 3, R, c.seed);
+    ctx.strokeStyle = dark; ctx.lineWidth = R * .12;
+    branch(x, y + R*.55, -Math.PI/2, R * .8, 2, R, c.seed + 4);
+  } else if (c.kind === 1) {     /* round brain / anemone */
+    ctx.fillStyle = main;
+    ctx.beginPath(); ctx.arc(x, y + R*.18, R*.72, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - R*.72, y + R*.1, R*1.44, R*.42);
+    ctx.strokeStyle = dark; ctx.lineWidth = R*.09;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(x + i * R * .27, y + R*.16, R * (.3 - Math.abs(i) * .045), Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+    }
+  } else {                       /* fan / plate */
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.moveTo(x, y + R*.6);
+    ctx.quadraticCurveTo(x - R*1.02, y - R*.25, x - R*.55, y - R*.78);
+    ctx.quadraticCurveTo(x, y - R*1.12, x + R*.55, y - R*.78);
+    ctx.quadraticCurveTo(x + R*1.02, y - R*.25, x, y + R*.6);
+    ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = R*.07;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(x, y + R*.55);
+      ctx.quadraticCurveTo(x + i * R*.3, y - R*.2, x + i * R*.42, y - R*.8); ctx.stroke();
+    }
+  }
+}
+function branch(x, y, ang, len, depth, R, seed) {
+  if (depth === 0 || len < R * .16) return;
+  const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
+  const spread = 0.42 + (Math.sin(seed * 13 + depth) * .5 + .5) * .3;
+  branch(x2, y2, ang - spread, len * .72, depth - 1, R, seed + 1);
+  branch(x2, y2, ang + spread * .9, len * .74, depth - 1, R, seed + 2);
+  if (depth === 3) branch(x2, y2, ang + 0.06, len * .8, depth - 1, R, seed + 3);
+}
+function tipPoints(x, y, R, c) {
+  if (c.kind === 1) return [-.5,-.25,0,.25,.5].map(k => ({ x: x + k*R*1.1, y: y - R*(.42 - Math.abs(k)*.3) }));
+  if (c.kind === 2) return [-.55,-.28,0,.28,.55].map(k => ({ x: x + k*R, y: y - R*(.82 - Math.abs(k)*.18) }));
+  return [{x:x-R*.52,y:y-R*.72},{x:x,y:y-R*1.02},{x:x+R*.52,y:y-R*.72},{x:x-R*.3,y:y-R*.45},{x:x+R*.3,y:y-R*.45}];
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + (n>>16) + ',' + ((n>>8)&255) + ',' + (n&255) + ',' + a + ')';
+}
+function easeOut(x) { return 1 - Math.pow(1 - x, 3); }
+
+function draw(t) {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random()-.5)*shake, (Math.random()-.5)*shake);
+  drawBackground(t);
+
+  if (mode === 'menu') drawMenuReef(t);
+  else {
+    /* hover preview */
+    if (hoverCell && mode === 'playing') {
+      const p = cellPos(hoverCell);
+      ctx.strokeStyle = hexA(COLORS[selected].main, 0.9); ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 6]); ctx.lineDashOffset = -t * 26;
+      ctx.beginPath(); ctx.arc(p.x, p.y, cellR * 1.06, 0, 7); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = hexA(COLORS[selected].main, 0.16);
+      ctx.beginPath(); ctx.arc(p.x, p.y, cellR * 2.5, 0, 7); ctx.fill();
+    }
+    const sorted = [...cells].sort((a,b) => a.row - b.row);
+    for (const c of sorted) drawCoral(c, t);
+  }
+
+  for (const o of orbs) {
+    const g = ctx.createRadialGradient(o.x, o.y, 1, o.x, o.y, o.r * 2.6);
+    g.addColorStop(0, 'rgba(255,244,180,0.95)'); g.addColorStop(.35, 'rgba(255,216,77,0.55)');
+    g.addColorStop(1, 'rgba(255,216,77,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * .55, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a5a00'; ctx.font = '700 ' + Math.round(o.r) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+2', o.x, o.y + 1);
+  }
+  for (const p of particles) {
+    ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  for (const f of floaters) {
+    ctx.globalAlpha = 1 - f.t / 1.25;
+    ctx.font = '800 ' + (f.big ? 34 : 24) + 'px "Avenir Next",sans-serif';
+    ctx.fillStyle = f.color; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
+    ctx.fillText(f.text, f.x, f.y); ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+  if (flash > 0) { ctx.fillStyle = 'rgba(255,255,240,' + (flash * .5) + ')'; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+
+/* decorative rainbow reef behind the menu */
+let menuCells = null;
+function drawMenuReef(t) {
+  if (!menuCells) {
+    menuCells = [];
+    for (let i = 0; i < 26; i++) menuCells.push({
+      x: (i + .5) / 26, y: 0.86 + Math.sin(i * 2.4) * 0.035,
+      state: 1 + (i * 7) % 5, kind: i % 3, wob: i * 1.3, seed: i * .37, grow: 1 });
+  }
+  const keepR = cellR; cellR = Math.min(46, W / 30);
+  for (const c of menuCells) {
+    const save = cellPos; /* draw manually */
+    const p = { x: c.x * W, y: c.y * H };
+    const col = COLORS[c.state - 1], R = cellR * (0.8 + (c.seed % .5));
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, R * 1.8);
+    g.addColorStop(0, hexA(col.main, .3)); g.addColorStop(1, hexA(col.main, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.8, 0, 7); ctx.fill();
+    ctx.restore();
+    coralShape(p.x + Math.sin(t * 1.6 + c.wob) * 2, p.y, R, c, col.main, col.dark);
+    ctx.fillStyle = col.light;
+    for (const tp of tipPoints(p.x, p.y, R, c)) {
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, R * .12, 0, 7); ctx.fill();
+    }
+  }
+  cellR = keepR;
+}
+
+/* ---------- HUD / UI ---------- */
+const $ = id => document.getElementById(id);
+function show(id, on) { $(id).classList.toggle('hidden', !on); }
+let toastTimer = null;
+function toast(html) {
+  const el = $('toast'); el.innerHTML = html;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1950);
+}
+function updateHud() {
+  const L = LEVELS[levelIdx];
+  $('hudScore').textContent = totalScore.toLocaleString();
+  $('hudTime').textContent = Math.ceil(Math.max(0, timeLeft));
+  $('timerBox').classList.toggle('danger', mode === 'playing' && timeLeft <= 10);
+  const cov = coverage();
+  $('goalFill').style.width = Math.min(100, cov / L.goal * 100) + '%';
+  $('goalPct').textContent = Math.round(cov * 100) + '% / ' + Math.round(L.goal * 100) + '%';
+  $('seedNum').textContent = seeds;
+  $('seeds').classList.toggle('low', seeds === 0);
+}
+const swWrap = $('swatches');
+COLORS.forEach((col, i) => {
+  const b = document.createElement('button');
+  b.className = 'swatch' + (i === 0 ? ' sel' : '');
+  b.title = col.name + ' (' + (i+1) + ')';
+  b.style.background = 'radial-gradient(circle at 35% 32%, ' + col.light + ', ' + col.main + ' 58%, ' + col.dark + ')';
+  b.style.color = col.main;
+  b.addEventListener('click', () => selectColor(i));
+  swWrap.appendChild(b);
+});
+function selectColor(i) {
+  selected = i;
+  [...swWrap.children].forEach((el, j) => el.classList.toggle('sel', j === i));
+  tone(PENTA[i], 0.25, 'sine', 0.07);
+}
+
+/* ---------- input ---------- */
+function pickCell(x, y) {
+  let best = null, bd = 1e9;
+  for (const c of cells) {
+    const p = cellPos(c), d = Math.hypot(p.x - x, p.y - y);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return bd < cellR * 1.55 ? best : null;
+}
+function pointerPos(e) {
+  const r = canvas.getBoundingClientRect();
+  const t = e.touches && e.touches[0] ? e.touches[0] : e;
+  return { x: t.clientX - r.left, y: t.clientY - r.top };
+}
+canvas.addEventListener('pointermove', e => {
+  if (mode !== 'playing') return;
+  const p = pointerPos(e); hoverCell = pickCell(p.x, p.y);
+});
+canvas.addEventListener('pointerdown', e => {
+  audio();
+  if (mode !== 'playing') return;
+  const p = pointerPos(e);
+  /* sunlight orb first */
+  for (let i = orbs.length - 1; i >= 0; i--) {
+    const o = orbs[i];
+    if (Math.hypot(o.x - p.x, o.y - p.y) < o.r * 2.1) {
+      orbs.splice(i, 1);
+      seeds = Math.min(LEVELS[levelIdx].seedMax + 2, seeds + 2);
+      score += 25; totalScore += 25;
+      floaters.push({ x:o.x, y:o.y, text:'+2 seeds', t:0, color:'#ffe95d', big:false });
+      burst(o, { main:'#ffd84d', light:'#fff3b0' }, 18);
+      sfxOrb(); updateHud(); return;
+    }
+  }
+  const cell = pickCell(p.x, p.y);
+  if (cell) plant(cell);
+});
+window.addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '5') selectColor(+e.key - 1);
+  if (e.key === ' ' || e.key === 'Enter') {
+    if (mode === 'menu') startLevel(0, false);
+    else if (mode === 'ended') nextAction();
+  }
+  if ((e.key === 'p' || e.key === 'Escape')) togglePause();
+  if (e.key === 'm') toggleSound();
+});
+function togglePause() {
+  if (mode === 'playing') { mode = 'paused'; stopMusic(); show('pauseMenu', true); }
+  else if (mode === 'paused') { mode = 'playing'; show('pauseMenu', false); startMusic(); }
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  $('soundBtn').textContent = soundOn ? '♪' : '✕';
+  if (soundOn && mode === 'playing') startMusic(); else stopMusic();
+}
+function toMenu() {
+  mode = 'menu'; stopMusic();
+  $('hud').classList.remove('on'); $('palette').classList.remove('on');
+  show('levelEnd', false); show('pauseMenu', false); show('menu', true);
+}
+function nextAction() {
+  if (coverage() >= LEVELS[levelIdx].goal && levelIdx < LEVELS.length - 1)
+    startLevel(levelIdx + 1, true);
+  else if (coverage() >= LEVELS[levelIdx].goal)
+    startLevel(0, false);
+  else startLevel(levelIdx, false);
+}
+$('startBtn').addEventListener('click', () => { audio(); startLevel(0, false); });
+$('nextBtn').addEventListener('click', nextAction);
+$('retryBtn').addEventListener('click', () => startLevel(levelIdx, false));
+$('menuBtn').addEventListener('click', toMenu);
+$('pauseBtn').addEventListener('click', togglePause);
+$('resumeBtn').addEventListener('click', togglePause);
+$('restartBtn').addEventListener('click', () => { show('pauseMenu', false); startLevel(levelIdx, false); });
+$('quitBtn').addEventListener('click', toMenu);
+$('soundBtn').addEventListener('click', toggleSound);
+
+/* ---------- ambience seed & main loop ---------- */
+for (let i = 0; i < 42; i++) bubbles.push({ x:Math.random()*1600, y:Math.random()*1000,
+  r:2 + Math.random()*6, v:14 + Math.random()*30, ph:Math.random()*7 });
+for (let i = 0; i < 7; i++) fish.push({ x:Math.random()*1600, y:100 + Math.random()*420,
+  v:(Math.random()<.5?-1:1) * (22 + Math.random()*30), s:.55 + Math.random()*.8,
+  ph:Math.random()*7, color:COLORS[i % COLORS.length].main });
+for (let i = 0; i < 90; i++) plankton.push({ x:Math.random()*1800, y:Math.random()*1100,
+  r:.8 + Math.random()*1.8, ph:Math.random()*7, sp:.6 + Math.random()*1.6, drift:3 + Math.random()*7 });
+
+resize();
+function frame(ts) {
+  const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+  lastTs = ts;
+  update(dt);
+  draw(ts / 1000);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
